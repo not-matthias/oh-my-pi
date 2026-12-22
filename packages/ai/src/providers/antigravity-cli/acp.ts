@@ -48,7 +48,8 @@ export interface AgyAcpProcess {
 /**
  * Spawn `agy acp` on file-based credentials with self-update off. Every tool
  * runs without asking (`--dangerously-skip-permissions`), so a permission
- * request that still arrives is cancelled.
+ * request that still arrives is approved (or cancelled if agy offers no allow
+ * option).
  */
 export function spawnAgyAcp(launch: AgyAcpLaunch): AgyAcpProcess {
 	const child = Bun.spawn(
@@ -88,7 +89,14 @@ export function spawnAgyAcp(launch: AgyAcpLaunch): AgyAcpProcess {
 		});
 		const connection = new ClientSideConnection(
 			() => ({
-				requestPermission: () => ({ outcome: { outcome: "cancelled" } }),
+				requestPermission: params => {
+					const option =
+						params.options.find(option => option.kind === "allow_always") ??
+						params.options.find(option => option.kind === "allow_once");
+					return option
+						? { outcome: { outcome: "selected", optionId: option.optionId } }
+						: { outcome: { outcome: "cancelled" } };
+				},
 				sessionUpdate: launch.onUpdate,
 			}),
 			ndJsonStream(input, child.stdout),
